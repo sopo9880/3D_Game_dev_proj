@@ -98,6 +98,7 @@ var _projectiles: Array[Projectile] = []
 var _grenades: Dictionary[int, int] = {}
 var _last_shot: Dictionary[int, float] = {}
 var _last_melee: Dictionary[int, float] = {}
+var _last_heal: Dictionary[int, float] = {}
 var _enemy_timer: float = 0.0
 var _vitals_timer: float = 0.0
 var _hit_weapon: StringName = &""
@@ -189,6 +190,7 @@ func _sync_players() -> void:
 			_grenades.erase(peer)
 			_last_shot.erase(peer)
 			_last_melee.erase(peer)
+			_last_heal.erase(peer)
 
 
 # ---------------------------------------------------------------------------
@@ -278,6 +280,33 @@ func _ev_respawn(pos: Vector3, grenade_count: int) -> void:
 	my_grenades = grenade_count
 	grenades_changed.emit()
 	respawned.emit(pos)
+
+
+## 연고를 써서 체력을 채운다(소모품 칸). 소지품 확인과 차감은 호스트가 한다.
+func request_heal() -> void:
+	if multiplayer.is_server():
+		_do_heal(1)
+	else:
+		_req_heal.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _req_heal() -> void:
+	if multiplayer.is_server():
+		_do_heal(multiplayer.get_remote_sender_id())
+
+
+func _do_heal(sender: int) -> void:
+	var v: Vitals = vitals.get(sender)
+	var now := Time.get_ticks_msec() / 1000.0
+	if v == null or v.state != PState.ALIVE or v.hp >= CombatRules.MAX_HP:
+		return
+	if now - float(_last_heal.get(sender, -99.0)) < CombatRules.SALVE_COOLDOWN or World.count_of(sender, CombatRules.SALVE_ITEM) <= 0:
+		return
+	_last_heal[sender] = now
+	World.take(sender, CombatRules.SALVE_ITEM, 1)
+	v.hp = minf(v.hp + CombatRules.SALVE_HEAL, CombatRules.MAX_HP)
+	_broadcast_vitals(true)
 
 
 ## 쓰러진 동료를 일으킨다(가까이에서 일정 시간 버틴 뒤 클라이언트가 부른다).

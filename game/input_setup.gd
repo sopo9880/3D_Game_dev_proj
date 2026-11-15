@@ -10,7 +10,7 @@ const KEYS: Dictionary[StringName, Array] = {
 	&"toggle_tuning": [KEY_F1], &"toggle_profile": [KEY_F2], &"toggle_help": [KEY_H], &"reset_stats": [KEY_F5],
 	&"start_challenge": [KEY_T], &"sens_down": [KEY_BRACKETLEFT], &"sens_up": [KEY_BRACKETRIGHT],
 	&"toggle_fullscreen": [KEY_F11], &"pause": [KEY_ESCAPE],
-	&"throw": [KEY_G], &"interact": [KEY_E],
+	&"throw": [KEY_G], &"use_heal": [KEY_4], &"interact": [KEY_E],
 	&"dev_stress": [KEY_F9], &"dev_wave": [KEY_K], &"save_game": [KEY_F6], &"cycle_difficulty": [KEY_F7], &"save_and_exit": [KEY_F10],
 	&"build_toggle": [KEY_B], &"build_tab": [KEY_TAB], &"build_pick": [KEY_F], &"build_undo": [KEY_Z], &"dev_build_line": [KEY_N], &"dev_remove": [KEY_X],
 	&"build_color": [KEY_Q], &"build_paint": [KEY_T], &"build_area": [KEY_Y], &"build_copy": [KEY_U], &"build_paste": [KEY_P],

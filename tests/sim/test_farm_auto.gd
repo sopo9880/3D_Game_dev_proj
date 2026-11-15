@@ -108,3 +108,22 @@ func test_harvester_state_survives_save() -> void:
 		w.tick()
 		loaded.tick()
 	eq(loaded.state_hash(), w.state_hash(), "이후에도 같은 상태")
+
+
+func test_new_crops_and_furniture_data() -> void:
+	var content := ContentDB.load_from_dir("res://data")
+	check(content.is_valid(), "콘텐츠 검증: %s" % str(content.errors))
+	eq(content.crops.size(), 4, "작물 4종")
+	var world := SimWorld.new(content)
+	world.ensure_player("ann")
+	eq(world.inv_count("ann", content.item_index(&"reed_seed")), 2, "시작 지급품에 갈대 씨앗")
+	var plot := world.place(&"plot", Vector3i(0, 0, 0), 0, "ann")
+	check(world.plant("ann", plot.id, &"reed_seed"), "갈대 심기")
+	for i in 900:
+		world.tick()
+	check(not world.harvest("ann", plot.id).is_empty(), "수확")
+	eq(world.inv_count("ann", content.item_index(&"reedfiber")), 4, "갈대 섬유 4")
+	# 침대는 섬유가 있어야 놓인다.
+	var bed := content.structures[&"bed"]
+	check(world.can_afford("ann", world.build_cost(bed)), "섬유 4개로 침대 하나")
+	eq(content.recipes[&"make_salve"].out_count, 1, "연고 레시피")

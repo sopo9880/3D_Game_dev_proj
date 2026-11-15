@@ -27,6 +27,7 @@ var _env: Environment
 var _gather_timer: float = 0.0
 var _goal_timer: float = 0.0
 var combat_view: CombatView
+var wildlife: Wildlife
 var build: BuildMode
 var panel: StructurePanel
 var pause: PauseMenu
@@ -40,6 +41,9 @@ func _ready() -> void:
 	map.set_environment(_env)
 	yard = CombatYard.new()
 	add_child(yard)
+	wildlife = Wildlife.new()
+	wildlife.map = map
+	add_child(wildlife)
 	_node_markers = Node3D.new()
 	add_child(_node_markers)
 	view = StructureView.new()
@@ -56,6 +60,7 @@ func _ready() -> void:
 	player.fx = fx
 	player.use_world_ammo = true
 	add_child(player)
+	wildlife.player = player
 	# 전에 있던 자리에서 시작한다. 처음이면 접속한 순서대로 조금씩 떨어진 자리.
 	var spawn := World.saved_spawn(World.my_key()) if Net.is_host() else World.my_spawn
 	if spawn.is_empty():
@@ -72,7 +77,7 @@ func _ready() -> void:
 	hud.player = player
 	hud.help_lines = [
 		"WASD 이동 · Shift 달리기 · Space 점프 (턱 앞에서 앞으로 밀면 올라타기) · Ctrl 앉기/슬라이딩",
-		"좌클릭 사격 · 우클릭 조준 · R 재장전 · V 근접 공격 · 1/2/3 무기 · G 수류탄 · E 동료 일으키기",
+		"좌클릭 사격 · 우클릭 조준 · R 재장전 · V 근접 공격 · 1/2/3 무기 · G 수류탄 · 4 연고(체력 +40) · E 동료 일으키기",
 		"높은 턱은 붙잡고 매달린다 (W 오르기 · A/D 옆걸음 · S 놓기 · 벽을 등지고 점프하면 차고 나가기)",
 		"벽 옆에서 달리며 점프 = 벽 달리기, 다시 점프 = 벽 차기",
 		"E: 광맥·결정 캐기(누르고 있기), 설비·작업대·밭·비콘 열기 · 북쪽(앞)으로 가면 메마른 골짜기",
@@ -1415,6 +1420,10 @@ func _zone_test() -> void:
 	var z2 := area.index
 	var site2 := Registry.db.zones[z2].beacon_site
 
+	# 동물: 처음에는 정원에 둘뿐이고 오염 구역에는 없다.
+	if wildlife.count_in(0) != 2 or wildlife.count_in(1) != 0 or wildlife.count_in(2) != 0:
+		errors.append("처음 동물 수: 정원 %d, 골짜기 %d, 채석장 %d (기대 2, 0, 0)" % [wildlife.count_in(0), wildlife.count_in(1), wildlife.count_in(2)])
+
 	# 골짜기를 복원하기 전: 입구가 막혀 있고, 비콘을 세울 수 없고, 적도 나오지 않는다.
 	if area.gate == null:
 		errors.append("채석장 입구가 처음부터 열려 있음")
@@ -1432,8 +1441,11 @@ func _zone_test() -> void:
 	await _wait(0.3)
 	if area.gate != null:
 		errors.append("골짜기를 복원했는데 채석장 입구가 닫혀 있음")
-	if World.my_count(&"sunroot_seed") != 3:
-		errors.append("골짜기 보상 햇뿌리 씨앗 %d개 (기대 3)" % World.my_count(&"sunroot_seed"))
+	if World.my_count(&"sunroot_seed") != 3 or World.my_count(&"moonberry_seed") != 2:
+		errors.append("골짜기 보상: 햇뿌리 씨앗 %d, 달열매 씨앗 %d (기대 3, 2)" % [World.my_count(&"sunroot_seed"), World.my_count(&"moonberry_seed")])
+	await _wait(2.2)
+	if wildlife.count_in(1) != Wildlife.ZONE_MAX:
+		errors.append("복원된 골짜기의 동물 %d마리 (기대 %d)" % [wildlife.count_in(1), Wildlife.ZONE_MAX])
 	if not current_goal().contains("채석"):
 		errors.append("골짜기 복원 뒤 목표: %s" % current_goal())
 	if World.sim.can_place(&"beacon", site2, 0) == "locked":
@@ -1533,6 +1545,32 @@ func _zone_test() -> void:
 		_close_panel()
 	if World.my_count(&"biofuel") != fuel + 2:
 		errors.append("햇뿌리 연료 %d → %d (기대 +2)" % [fuel, World.my_count(&"biofuel")])
+
+	# 달열매 연고: 만들어서 쓰면 체력이 40 찬다. 없으면 아무 일도 없다.
+	World.grant(1, {"moonberry": 2, "glowleaf": 5, "iron_ingot": 4})
+	if open_panel(bench):
+		panel.act("craft", ["make_salve", 1])
+		_close_panel()
+	Combat.damage_player(1, 50.0)
+	var hurt := Combat.my_vitals().hp
+	Combat.request_heal()
+	if World.my_count(&"berry_salve") != 0 or not is_equal_approx(Combat.my_vitals().hp, hurt + CombatRules.SALVE_HEAL):
+		errors.append("연고 사용: 체력 %.0f → %.0f, 남은 연고 %d" % [hurt, Combat.my_vitals().hp, World.my_count(&"berry_salve")])
+	var after_heal := Combat.my_vitals().hp
+	Combat.request_heal()
+	if not is_equal_approx(Combat.my_vitals().hp, after_heal):
+		errors.append("연고 없이 체력이 참")
+
+	# 자연 장식을 놓으면 정원에 동물이 늘어난다. 채석장에도 동물이 돌아왔다.
+	World.request("free", ["flower_bed", Vector3i(6000, 0, -2000), 0])
+	World.request("free", ["flower_bed", Vector3i(9000, 0, -2000), 90])
+	await _wait(2.4)
+	if World.sim.decors.size() != 2 or wildlife.count_in(0) != 3:
+		errors.append("꽃밭 %d개 뒤 정원의 동물 %d마리 (기대 2, 3)" % [World.sim.decors.size(), wildlife.count_in(0)])
+	if wildlife.count_in(2) != Wildlife.ZONE_MAX:
+		errors.append("복원된 채석장의 동물 %d마리 (기대 %d)" % [wildlife.count_in(2), Wildlife.ZONE_MAX])
+	if StructureView.shapes_for(Registry.db.structures[&"bed"], Vector3i.ZERO, 0, [], Vector3i.ZERO, 0).size() != 4:
+		errors.append("침대 모양 조각 수")
 
 	if not Save.save_now(true):
 		errors.append("저장 실패")

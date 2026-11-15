@@ -31,6 +31,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		var forward := -player.camera.global_basis.z
 		Combat.request_throw(player.camera.global_position + forward * 0.6, forward * THROW_SPEED + Vector3(0, 4, 0))
 		player.viewmodel.dip(0.5)
+	elif player.is_active() and event.is_action_pressed(&"use_heal"):
+		var me := Combat.my_vitals()
+		if World.my_count(CombatRules.SALVE_ITEM) <= 0:
+			hud.toast("달열매 연고가 없습니다 (작업대: 달열매 2 + 빛잎 1)")
+		elif me != null and me.hp >= CombatRules.MAX_HP:
+			hud.toast("체력이 가득합니다")
+		else:
+			Combat.request_heal()
+			hud.toast("연고 사용 (+%d) · 남은 연고 %d" % [int(CombatRules.SALVE_HEAL), World.my_count(CombatRules.SALVE_ITEM) - 1])
+			player.viewmodel.dip(0.6)
 
 
 func _process(delta: float) -> void:

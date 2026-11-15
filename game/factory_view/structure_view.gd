@@ -145,8 +145,20 @@ static func shapes_for(def: StructureDef, cell: Vector3i, rot: int, belt_cells: 
 		StructureDef.Kind.DECOR:
 			var sz: Array = def.params.get("size", [0.5, 0.5, 0.5])
 			var size := Vector3(sz[0], sz[1], sz[2])
-			var pos := Vector3(free_pos_mm) / 1000.0 + Vector3(0, size.y * 0.5, 0)
-			out.append([Transform3D(Basis(Vector3.UP, deg_to_rad(float(yaw_deg))), pos), size])
+			var turn := Basis(Vector3.UP, deg_to_rad(float(yaw_deg)))
+			var foot := Vector3(free_pos_mm) / 1000.0
+			var parts: Array = def.params.get("parts", [])
+			if parts.is_empty():
+				out.append([Transform3D(turn, foot + Vector3(0, size.y * 0.5, 0)), size])
+			# 여러 상자로 된 가구: [x, 바닥 y, z, 가로, 높이, 세로, (r, g, b)]. 색이 있으면 넷째 값으로 싣는다.
+			for part: Array in parts:
+				var psize := Vector3(part[3], part[4], part[5])
+				var local := Vector3(part[0], float(part[1]) + psize.y * 0.5, part[2])
+				var shape: Array = [Transform3D(turn, foot + turn * local), psize]
+				if part.size() >= 9:
+					shape.append(null)
+					shape.append(Color(part[6], part[7], part[8]))
+				out.append(shape)
 		StructureDef.Kind.PLOT:
 			var b := _bounds(def, cell, rot)
 			var lo: Vector3 = b[0]
@@ -210,7 +222,9 @@ func _add(s: SimStructure) -> void:
 	var top := Vector3.ZERO
 	for shape: Array in shapes_for(s.def, s.cell, s.rot, s.cells, s.free_pos, s.free_yaw):
 		var mi := _box(root, s, shape[0], shape[1])
-		if shape.size() > 2 and (shape[2] == GLASS_KEY or s.color == 0):
+		if shape.size() > 3 and s.color == 0:
+			mi.material_override = _color_material(shape[3])
+		elif shape.size() > 2 and shape[2] != null and (shape[2] == GLASS_KEY or s.color == 0):
 			mi.material_override = _material(shape[2])
 		var t: Transform3D = shape[0]
 		top = t.origin + Vector3(0, (shape[1] as Vector3).y * 0.5, 0)
@@ -288,6 +302,16 @@ func _box(root: Node3D, s: SimStructure, xform: Transform3D, size: Vector3, soli
 	body.add_child(mi)
 	root.add_child(body)
 	return mi
+
+
+func _color_material(color: Color) -> StandardMaterial3D:
+	var key := 1000000 + int(color.to_rgba32() >> 8)
+	if not _materials.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color
+		m.roughness = 0.8
+		_materials[key] = m
+	return _materials[key]
 
 
 func _material(kind: int, paint: int = 0) -> StandardMaterial3D:
@@ -375,6 +399,7 @@ func _process(_delta: float) -> void:
 				_labels[id].text = "수확 가능" if grown >= 1.0 else "%d%%%s" % [int(grown * 100.0), " · 물 줌" if s.watered else ""]
 				if plant != null:
 					plant.visible = true
+					plant.material_override = _color_material(crop.tint)
 					var h := lerpf(0.15, 1.2, grown)
 					plant.scale = Vector3(lerpf(0.3, 1.0, grown), h, lerpf(0.3, 1.0, grown))
 					plant.position.y = float(s.cell.y) + 0.24 + h * 0.5

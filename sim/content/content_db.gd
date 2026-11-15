@@ -223,6 +223,9 @@ func _load_crops(rows: Array) -> void:
 		c.yield_count = int(row.get("yield", 1))
 		c.seed_return = int(row.get("seed_return", 1))
 		c.bonus_seed_percent = int(row.get("bonus_seed_percent", 0))
+		var tint: Array = row.get("tint", [])
+		if tint.size() == 3:
+			c.tint = Color(tint[0], tint[1], tint[2])
 		if c.id == &"" or c.seed_item < 0 or c.product_item < 0 or c.grow_ticks <= 0 or c.stages < 2:
 			errors.append("작물 '%s': 씨앗·생산물·성장 시간 값 오류" % c.id)
 		crops.append(c)

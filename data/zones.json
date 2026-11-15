@@ -3,7 +3,7 @@
    "capsule_item": "purifier_capsule", "capsule_points": 10,
    "beacon_site": [-1, 0, -261],
    "unlock_zone": [-56, -326, 112, 132, 0],
-   "rewards": [["sunroot_seed", 3]]},
+   "rewards": [["sunroot_seed", 3], ["moonberry_seed", 2]]},
 
   {"id": "rusted_quarry", "name": "녹슨 채석장", "requires": "blighted_hollow",
    "capsule_item": "purifier_capsule", "capsule_points": 5,

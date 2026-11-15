@@ -3,5 +3,11 @@
    "grow_ticks": 1200, "stages": 4, "yield": 4, "seed_return": 1, "bonus_seed_percent": 25},
 
   {"id": "sunroot", "name": "햇뿌리", "seed": "sunroot_seed", "product": "sunroot",
-   "grow_ticks": 1800, "stages": 4, "yield": 3, "seed_return": 1, "bonus_seed_percent": 25}
+   "grow_ticks": 1800, "stages": 4, "yield": 3, "seed_return": 1, "bonus_seed_percent": 25, "tint": [0.95, 0.7, 0.25]},
+
+  {"id": "moonberry", "name": "달열매", "seed": "moonberry_seed", "product": "moonberry",
+   "grow_ticks": 1500, "stages": 4, "yield": 3, "seed_return": 1, "bonus_seed_percent": 25, "tint": [0.55, 0.45, 0.9]},
+
+  {"id": "reed", "name": "갈대", "seed": "reed_seed", "product": "reedfiber",
+   "grow_ticks": 900, "stages": 4, "yield": 4, "seed_return": 1, "bonus_seed_percent": 25, "tint": [0.8, 0.78, 0.5]}
 ]

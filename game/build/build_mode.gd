@@ -14,8 +14,8 @@ const CATALOG: Array[StringName] = [
 	&"floor", &"wall", &"wall_door", &"wall_window", &"stairs", &"roof", &"roof_slope",
 	&"belt", &"belt_fast", &"junction", &"miner", &"smelter", &"assembler", &"storage",
 	&"bio_generator", &"solar_panel", &"wind_turbine", &"battery", &"power_pole", &"workbench", &"beacon",
-	&"plot", &"sprinkler", &"harvester", &"planter", &"fence",
-	&"chair", &"table", &"lamp",
+	&"plot", &"sprinkler", &"harvester", &"planter", &"flower_bed", &"garden_tree", &"pond", &"fence", &"bench", &"lantern_post",
+	&"chair", &"table", &"lamp", &"bed", &"sofa", &"rug", &"shelf",
 ]
 const TAB_ORDER: Array[StringName] = [&"building", &"industry", &"nature", &"interior"]
 const TAB_NAMES: Dictionary[StringName, String] = {
@@ -730,6 +730,8 @@ static func _display_name(def: StructureDef) -> String:
 		&"storage": "저장소", &"bio_generator": "바이오 발전기", &"power_pole": "전력 중계 기둥",
 		&"workbench": "작업대", &"plot": "밭", &"belt_fast": "고속 벨트", &"solar_panel": "태양광 패널",
 		&"wind_turbine": "풍력 발전기", &"battery": "축전지", &"sprinkler": "관수기", &"harvester": "자동 수확기", &"chair": "의자", &"table": "탁자", &"lamp": "등불",
+		&"bed": "침대", &"sofa": "소파", &"rug": "깔개", &"shelf": "선반", &"bench": "벤치", &"flower_bed": "꽃밭",
+		&"garden_tree": "정원수", &"pond": "연못", &"lantern_post": "가로등",
 		&"planter": "화분", &"fence": "울타리", &"beacon": "복원 비콘",
 	}
 	return NAMES.get(def.id, String(def.id))

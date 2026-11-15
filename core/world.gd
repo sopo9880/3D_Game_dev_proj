@@ -306,6 +306,16 @@ func grant(peer_id: int, items: Dictionary) -> void:
 		_emit_event("grant", [_player_key(peer_id), items])
 
 
+## 호스트: 플레이어의 소지품에서 뺀다(전투 쪽에서 쓰는 소모품).
+func take(peer_id: int, item_id: StringName, count: int) -> void:
+	if multiplayer.is_server() and running and count > 0:
+		_emit_event("consume", [String(item_id), count, _player_key(peer_id)])
+
+
+func count_of(peer_id: int, item_id: StringName) -> int:
+	return sim.inv_count(_player_key(peer_id), Registry.db.item_index(item_id)) if running else 0
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func _req(op: String, args: Array) -> void:
 	if multiplayer.is_server() and running:

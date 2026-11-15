@@ -214,6 +214,9 @@ func _on_ammo_wanted(count: int, g: Gun) -> void:
 func _on_ammo_consumed(key: String, _item: StringName, count: int) -> void:
 	if key != World.my_key() or _ammo_asks.is_empty():
 		return
+	# 탄약이 아닌 것(연고 등)이 소모된 것은 내 요청에 대한 답이 아니다.
+	if ((_ammo_asks[0] as Array)[0] as Gun).def.ammo_item != _item:
+		return
 	var ask: Array = _ammo_asks.pop_front()
 	(ask[0] as Gun).grant(count, ask[1])
 
