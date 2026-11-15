@@ -29,6 +29,19 @@ const ITEM_COLORS: Array[Color] = [
 	Color(0.3, 0.8, 0.9), Color(1.0, 0.9, 0.4), Color(0.8, 0.6, 0.3), Color(0.8, 0.3, 0.3),
 ]
 const MAX_ITEMS := 20000
+## 칠할 수 있는 색(인덱스 0은 기본색이라 쓰지 않는다). 수는 SimWorld.PAINT_COUNT와 같아야 한다.
+const PAINTS: Array[Color] = [
+	Color.WHITE, Color(0.92, 0.9, 0.86), Color(0.24, 0.25, 0.28), Color(0.66, 0.3, 0.24),
+	Color(0.84, 0.72, 0.5), Color(0.3, 0.5, 0.34), Color(0.42, 0.62, 0.8), Color(0.5, 0.36, 0.24),
+]
+const PAINT_NAMES: Array[String] = ["기본", "흰색", "먹색", "붉은 벽돌", "모래", "숲", "하늘", "나무"]
+const ROOF_COLOR := Color(0.5, 0.3, 0.26)
+const GLASS_KEY := -4
+const ROOF_KEY := -3
+## 벽에 뚫린 자리를 뺀 조각들: [가로 시작, 가로 끝, 세로 시작, 세로 끝] (벽 왼쪽 아래가 원점, 미터)
+const DOOR_PARTS: Array[Array] = [[0.0, 1.2, 0.0, 4.0], [2.8, 4.0, 0.0, 4.0], [1.2, 2.8, 2.8, 4.0]]
+const WINDOW_PARTS: Array[Array] = [[0.0, 4.0, 0.0, 1.1], [0.0, 4.0, 3.1, 4.0], [0.0, 1.0, 1.1, 3.1], [3.0, 4.0, 1.1, 3.1]]
+const WINDOW_GLASS: Array = [1.0, 3.0, 1.1, 3.1]
 
 var _nodes: Dictionary[int, Node3D] = {}
 var _items: MultiMeshInstance3D
@@ -58,6 +71,10 @@ func _ready() -> void:
 	World.reset.connect(rebuild)
 	World.structure_added.connect(_add)
 	World.structure_removed.connect(_remove)
+	World.structure_painted.connect(func(id: int) -> void:
+		_remove(id)
+		if World.sim.structures.has(id):
+			_add(World.sim.structures[id]))
 	rebuild()
 
 
@@ -78,7 +95,7 @@ static func structure_id_of(collider: Object) -> int:
 	return int(collider.get_meta(&"structure_id", 0)) if collider != null else 0
 
 
-## 구조물이 화면에서 차지하는 상자들: [[Transform3D, 크기], ...].
+## 구조물이 화면에서 차지하는 상자들: [[Transform3D, 크기], ...]. 셋째 값이 있으면 재질 표시(GLASS_KEY 등).
 ## 실제 표시와 건축 모드의 미리보기가 같은 계산을 쓴다.
 static func shapes_for(def: StructureDef, cell: Vector3i, rot: int, belt_cells: Array[Vector3i] = [],
 		free_pos_mm: Vector3i = Vector3i.ZERO, yaw_deg: int = 0) -> Array:
@@ -93,10 +110,27 @@ static func shapes_for(def: StructureDef, cell: Vector3i, rot: int, belt_cells: 
 		StructureDef.Kind.WALL:
 			var w := float(def.footprint.x)
 			var h := float(SimWorld.WALL_HEIGHT)
-			if rot & 1 == 0:
-				out.append([Transform3D(Basis.IDENTITY, Vector3(cell) + Vector3(w * 0.5, h * 0.5, 0.0)), Vector3(w, h, 0.2)])
-			else:
-				out.append([Transform3D(Basis.IDENTITY, Vector3(cell) + Vector3(0.0, h * 0.5, w * 0.5)), Vector3(0.2, h, w)])
+			# 문과 창은 뚫린 자리를 뺀 조각들로 만든다. 문은 그냥 지나다닐 수 있는 문틀이다.
+			var parts: Array[Array] = [[0.0, w, 0.0, h]]
+			match str(def.params.get("opening", "")):
+				"door": parts = DOOR_PARTS
+				"window": parts = WINDOW_PARTS.duplicate()
+			var rects: Array = []
+			for part in parts:
+				rects.append([part, 0.2, null])
+			if str(def.params.get("opening", "")) == "window":
+				rects.append([WINDOW_GLASS, 0.06, GLASS_KEY])
+			for r: Array in rects:
+				var part: Array = r[0]
+				var u := (float(part[0]) + float(part[1])) * 0.5
+				var v := (float(part[2]) + float(part[3])) * 0.5
+				var su := float(part[1]) - float(part[0])
+				var sv := float(part[3]) - float(part[2])
+				var shape: Array = [Transform3D(Basis.IDENTITY, Vector3(cell) + Vector3(u, v, 0.0)), Vector3(su, sv, r[1])] if rot & 1 == 0 \
+						else [Transform3D(Basis.IDENTITY, Vector3(cell) + Vector3(0.0, v, u)), Vector3(r[1], sv, su)]
+				if r[2] != null:
+					shape.append(r[2])
+				out.append(shape)
 		StructureDef.Kind.STAIRS:
 			# 발자국의 경계 상자 안을 대각선으로 가로지르는 경사판. rot 0 = 남쪽(+Z)이 낮고 북쪽이 높다.
 			var b := _bounds(def, cell, rot)
@@ -104,7 +138,10 @@ static func shapes_for(def: StructureDef, cell: Vector3i, rot: int, belt_cells: 
 			var run := float(def.footprint.z)
 			var rise := float(def.footprint.y)
 			var basis := Basis(Vector3.UP, -rot * PI * 0.5) * Basis(Vector3.RIGHT, atan2(rise, run))
-			out.append([Transform3D(basis, center), Vector3(def.footprint.x, 0.2, sqrt(run * run + rise * rise))])
+			var plank: Array = [Transform3D(basis, center), Vector3(def.footprint.x, 0.2, sqrt(run * run + rise * rise))]
+			if def.params.get("roof", false):
+				plank.append(ROOF_KEY)
+			out.append(plank)
 		StructureDef.Kind.DECOR:
 			var sz: Array = def.params.get("size", [0.5, 0.5, 0.5])
 			var size := Vector3(sz[0], sz[1], sz[2])
@@ -172,7 +209,9 @@ func _add(s: SimStructure) -> void:
 	_nodes[s.id] = root
 	var top := Vector3.ZERO
 	for shape: Array in shapes_for(s.def, s.cell, s.rot, s.cells, s.free_pos, s.free_yaw):
-		_box(root, s, shape[0], shape[1])
+		var mi := _box(root, s, shape[0], shape[1])
+		if shape.size() > 2 and (shape[2] == GLASS_KEY or s.color == 0):
+			mi.material_override = _material(shape[2])
 		var t: Transform3D = shape[0]
 		top = t.origin + Vector3(0, (shape[1] as Vector3).y * 0.5, 0)
 	if s.kind != StructureDef.Kind.JUNCTION:
@@ -233,7 +272,7 @@ func _box(root: Node3D, s: SimStructure, xform: Transform3D, size: Vector3, soli
 	mesh.size = size
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.material_override = _material(s.kind)
+	mi.material_override = _material(s.kind, s.color)
 	if not solid:
 		mi.transform = xform
 		root.add_child(mi)
@@ -251,13 +290,22 @@ func _box(root: Node3D, s: SimStructure, xform: Transform3D, size: Vector3, soli
 	return mi
 
 
-func _material(kind: int) -> StandardMaterial3D:
-	if not _materials.has(kind):
+func _material(kind: int, paint: int = 0) -> StandardMaterial3D:
+	var key := kind + 1000 * paint
+	if not _materials.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = KIND_COLORS.get(kind, Color(0.95, 0.85, 0.3))
 		m.roughness = 0.8
-		_materials[kind] = m
-	return _materials[kind]
+		if paint > 0 and paint < PAINTS.size():
+			m.albedo_color = PAINTS[paint]
+		elif kind == ROOF_KEY:
+			m.albedo_color = ROOF_COLOR
+		elif kind == GLASS_KEY:
+			m.albedo_color = Color(0.6, 0.85, 0.95, 0.3)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.roughness = 0.1
+		_materials[key] = m
+	return _materials[key]
 
 
 func _process(_delta: float) -> void:

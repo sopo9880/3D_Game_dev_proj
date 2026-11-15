@@ -9,6 +9,7 @@ extends Node
 signal reset                                   ## 시뮬레이션이 통째로 바뀜(새 월드, 스냅샷 적용)
 signal structure_added(s: SimStructure)
 signal structure_removed(id: int)
+signal structure_painted(id: int)
 signal ticked(tick: int)
 signal request_rejected(reason: String)
 signal desynced(tick: int)
@@ -26,6 +27,7 @@ const CHECKSUM_INTERVAL := 100
 const SNAPSHOT_CHUNK := 60000
 const MAX_COORD := 1000000
 const MAX_BELT_CELLS := 256
+const MAX_BULK := 256            ## 한 번에 철거할 수 있는 구조물 수
 const USE_RANGE := 10.0          ## 구조물을 쓰려면 이 거리 안에 있어야 한다
 const MAX_PLAYER_SPEED := 40.0   ## m/s. 이보다 빠른 이동 보고는 무시한다.
 ## 개발용 월드의 광맥 자리(기준 생산 라인의 원점). 실제 맵이 생기면 맵 데이터로 대체한다.
@@ -371,6 +373,23 @@ func _do(sender: int, op: String, a: Array) -> void:
 			elif not sim.structures.has(a[0]):
 				why = "not_found"
 			ev = [a[0], by]
+		"remove_many":
+			# 일괄 철거: 없는 것은 건너뛴다(그 사이 다른 사람이 치웠을 수 있다).
+			if not _types(a, [TYPE_PACKED_INT32_ARRAY]) or a[0].size() == 0 or a[0].size() > MAX_BULK:
+				why = "bad_request"
+			elif not Net.may_build(sender):
+				why = "no_permission"
+			ev = [a[0], by]
+		"paint":
+			if not _types(a, [TYPE_INT, TYPE_INT]) or a[1] < 0 or a[1] >= SimWorld.PAINT_COUNT:
+				why = "bad_request"
+			elif not Net.may_build(sender):
+				why = "no_permission"
+			elif not sim.structures.has(a[0]):
+				why = "not_found"
+			elif not SimWorld.paintable((sim.structures[a[0]] as SimStructure).def):
+				why = "bad_request"
+			ev = [a[0], a[1]]
 		"insert", "take":
 			if not _types(a, [TYPE_INT, TYPE_STRING, TYPE_INT]) or a[2] <= 0 or a[2] > 100000:
 				why = "bad_request"
@@ -528,6 +547,16 @@ func _apply(op: String, a: Array) -> void:
 				sim.inv_add_all(a[1], sim.refund_of(s))
 				sim.inv_add_all(a[1], sim.remove(a[0]))
 				structure_removed.emit(a[0])
+		"remove_many":
+			for id: int in a[0]:
+				var s: SimStructure = sim.structures.get(id)
+				if s != null and s.kind != StructureDef.Kind.BEACON:
+					sim.inv_add_all(a[1], sim.refund_of(s))
+					sim.inv_add_all(a[1], sim.remove(id))
+					structure_removed.emit(id)
+		"paint":
+			if sim.paint(a[0], a[1]):
+				structure_painted.emit(a[0])
 		"insert":
 			sim.insert_from(a[3], a[0], StringName(a[1]), a[2])
 		"take":

@@ -7,7 +7,9 @@ extends RefCounted
 ## - 정수 연산만 쓰고, 순회 순서는 항상 구조물 ID 오름차순이나 미리 계산한 순서다.
 ## - 같은 상태에서 같은 횟수만큼 tick()을 부르면 항상 같은 결과가 나온다.
 
-const SAVE_FORMAT := 5
+const SAVE_FORMAT := 6
+## 건축 조각에 칠할 수 있는 색의 수(0 = 기본색). 실제 색은 화면 쪽(StructureView.PAINTS)이 정한다.
+const PAINT_COUNT := 8
 const DIRV: Array[Vector3i] = [Vector3i(0, 0, -1), Vector3i(1, 0, 0), Vector3i(0, 0, 1), Vector3i(-1, 0, 0)]
 const GRID_BUCKET := 32
 
@@ -179,6 +181,37 @@ func _wall_supported(e: Vector4i) -> bool:
 	return plates.has(here) or plates.has(other) or e.y == ground_y(here.x, here.z) or e.y == ground_y(other.x, other.z)
 
 
+## 경사 지붕의 받침: 바닥판과 같은 조건(지면, 아래 구조물, 이웃한 바닥판, 아래층 벽의 꼭대기)이거나
+## 같은 높이의 다른 경사 지붕과 맞닿아 있다.
+func _roof_supported(def: StructureDef, cell: Vector3i, rot: int) -> bool:
+	var bottom: Array[Vector3i] = []
+	for c in footprint_cells(def, cell, rot):
+		if c.y == cell.y:
+			bottom.append(c)
+	if _plate_supported(bottom):
+		return true
+	for c in bottom:
+		for d in DIRV:
+			var other: SimStructure = structures.get(occupancy.get(c + d, 0))
+			if other != null and other.def.params.get("roof", false):
+				return true
+	return false
+
+
+## 칠할 수 있는 조각인가(건축 조각과 장식).
+static func paintable(def: StructureDef) -> bool:
+	return def.kind in [StructureDef.Kind.FLOOR, StructureDef.Kind.WALL, StructureDef.Kind.STAIRS, StructureDef.Kind.DECOR]
+
+
+## 구조물에 색을 칠한다. 바뀌었으면 true.
+func paint(id: int, color: int) -> bool:
+	var s: SimStructure = structures.get(id)
+	if s == null or color < 0 or color >= PAINT_COUNT or not paintable(s.def) or s.color == color:
+		return false
+	s.color = color
+	return true
+
+
 ## 벽 모서리에 지을 수 있는가: 양쪽 칸 중 하나라도 건축 구역이면 된다.
 func _wall_site(e: Vector4i) -> String:
 	var here := Vector3i(e.x, e.y, e.z)
@@ -241,6 +274,8 @@ func can_place(def_id: StringName, cell: Vector3i, rot: int, check_support: bool
 			has_node = true
 		if c.y == cell.y and not _cell_supported(c):
 			supported = false
+	if def.params.get("roof", false) and not supported:
+		supported = _roof_supported(def, cell, rot)
 	if def.params.get("needs_node", false) and (not has_node or _mining_recipe(def, cell, rot) == null):
 		return "needs_node"
 	if check_support and not supported:
@@ -1239,7 +1274,7 @@ func to_dict() -> Dictionary:
 		var s := structures[id]
 		var row := {
 			"id": s.id, "def": String(s.def.id), "cell": [s.cell.x, s.cell.y, s.cell.z],
-			"rot": s.rot, "by": s.placed_by,
+			"rot": s.rot, "by": s.placed_by, "color": s.color,
 		}
 		match s.kind:
 			StructureDef.Kind.CRAFTER:
@@ -1371,6 +1406,7 @@ static func from_dict(content: ContentDB, d: Dictionary) -> SimWorld:
 			s = w.place(def_id, cell, int(row["rot"]), str(row["by"]), int(row["id"]), false)
 		if s == null:
 			continue
+		s.color = clampi(int(row.get("color", 0)), 0, PAINT_COUNT - 1)
 		match def.kind:
 			StructureDef.Kind.CRAFTER:
 				s.recipe = content.recipes.get(StringName(str(row["recipe"])))

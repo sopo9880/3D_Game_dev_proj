@@ -78,6 +78,7 @@ func _ready() -> void:
 		"E: 광맥·결정 캐기(누르고 있기), 설비·작업대·밭·비콘 열기 · 북쪽(앞)으로 가면 메마른 골짜기",
 		"뒤쪽(+Z) 담장 안은 훈련장 — K를 누르면 연습용 적이 나온다(호스트)",
 		"B 건축 모드 (Tab 탭 · 휠 선택 · R 회전 · 좌클릭 설치 · X 철거 · F 같은 것 고르기 · Z 되돌리기 · Esc 닫기) · E 설비 열기",
+		"건축 모드: Q 색 고르기 · T 칠하기 · Y 영역 모서리 찍기(두 번) → X 일괄 철거 / U 청사진 복사 · P 청사진 붙여넣기",
 		"노란 띠 안쪽이 건축 구역. 화살표는 설비의 입력(파랑)과 출력(주황)",
 		"N 기준 생산 라인 한 벌 · F9 부하 시험(설비 504개를 한 번에, 프레임 측정용) — 개발용, 호스트만 · Esc 마우스 풀기",
 		"Esc 메뉴(설정, 저장, 나가기) · F6 저장 · F7 난이도(호스트) · 5분마다 자동 저장",
@@ -1024,6 +1025,8 @@ func _build_test() -> void:
 	if produced < 200:   # 채굴기 72대 × 초당 1개 × 3초
 		errors.append("부하 시험 공장이 돌지 않음 (3초간 생산 %d)" % produced)
 
+	await _build_test_pieces(errors)
+
 	# 너무 먼 설비는 쓸 수 없다.
 	player.teleport(Vector3(60, 0.05, 60), 0.0)
 	await _wait(0.3)
@@ -1053,6 +1056,98 @@ func _build_test() -> void:
 
 
 ## 건축 모드에서 그 종류를 골라, 조준점이 pos(윗면)인 것처럼 설치한다.
+## 건축 확장 점검: 문·창문·경사 지붕, 색, 영역 선택, 청사진, 일괄 철거.
+func _build_test_pieces(errors: PackedStringArray) -> void:
+	var find := func(def_id: StringName, cell: Vector3i) -> SimStructure:
+		for id: int in World.sim.structures:
+			var st: SimStructure = World.sim.structures[id]
+			if st.def.id == def_id and st.cell == cell:
+				return st
+		return null
+	World.grant(1, {"iron_ingot": 200})
+	player.teleport(Vector3(30, 0.05, -24), 0.0)
+	await _wait(0.4)
+	build.set_active(true)
+	# 고른 색으로 지으면 칠해진 채로 선다.
+	build.paint = 3
+	_place_at(&"floor", Vector3(25, 0, -31))
+	await _wait(0.2)
+	var floor_s: SimStructure = find.call(&"floor", Vector3i(24, 0, -32))
+	if floor_s == null or floor_s.color != 3:
+		errors.append("색을 고르고 지은 바닥: %s" % (str(floor_s.color) if floor_s != null else "없음"))
+	build.paint = 0
+	# 문틀 벽, 창문 벽, 양옆 벽, 그 위의 경사 지붕 둘(맞배).
+	World.request_place(&"wall_door", Vector3i(24, 0, -32), 0)
+	World.request_place(&"wall_window", Vector3i(24, 0, -28), 0)
+	World.request_place(&"wall", Vector3i(24, 0, -32), 1)
+	World.request_place(&"wall", Vector3i(28, 0, -32), 1)
+	if World.sim.can_place(&"roof_slope", Vector3i(24, 8, -32), 0) != "no_support":
+		errors.append("허공의 경사 지붕이 '%s'" % World.sim.can_place(&"roof_slope", Vector3i(24, 8, -32), 0))
+	World.request_place(&"roof_slope", Vector3i(24, 4, -32), 0)
+	await _wait(0.3)
+	var door: SimStructure = find.call(&"wall_door", Vector3i(24, 0, -32))
+	var window: SimStructure = find.call(&"wall_window", Vector3i(24, 0, -28))
+	var roof: SimStructure = find.call(&"roof_slope", Vector3i(24, 4, -32))
+	if door == null or window == null or roof == null:
+		errors.append("문 %s, 창 %s, 지붕 %s (거절 '%s')" % [door != null, window != null, roof != null, _last_reject])
+	else:
+		# 문틀로는 지나갈 수 있고, 창문은 유리가 막는다.
+		var space := get_world_3d().direct_space_state
+		var through_door := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(26, 1, -33), Vector3(26, 1, -31), 1))
+		var through_window := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(26, 2, -29), Vector3(26, 2, -27), 1))
+		if not through_door.is_empty() or through_window.is_empty():
+			errors.append("문틀 통과 %s, 창문 막힘 %s" % [through_door.is_empty(), not through_window.is_empty()])
+		# 칠하기: 건축 조각만.
+		build.paint = 5
+		build.paint_structure(door.id)
+		await _wait(0.2)
+		if door.color != 5:
+			errors.append("칠한 문틀의 색 %d (기대 5)" % door.color)
+		_last_reject = ""
+		World.request("paint", [1, 2])   # 처음부터 있던 작업대
+		if _last_reject != "bad_request":
+			errors.append("설비 칠하기가 '%s' (기대 bad_request)" % _last_reject)
+		build.paint = 0
+
+	# 영역 선택 → 청사진 복사 → 옆에 붙여넣기 → 일괄 철거.
+	build.mark_corner(Vector3i(24, 0, -32))
+	build.mark_corner(Vector3i(28, 0, -28))
+	var picked := build.selection_ids().size()
+	if picked != 6:
+		errors.append("영역 안 구조물 %d개 (기대 6)" % picked)
+	if build.copy_selection() != picked:
+		errors.append("청사진 복사 %d개" % build.blueprint.size())
+	var before_count := World.sim.structures.size()
+	var before_ingots := World.my_count(&"iron_ingot")
+	var anchor := Vector3i(36, 0, -32)
+	if build.paste_reason(anchor) != "":
+		errors.append("붙여넣기 자리에서 '%s'" % build.paste_reason(anchor))
+	if build.paste_reason(Vector3i(24, 0, -32)) != "occupied":
+		errors.append("겹치는 자리의 붙여넣기가 '%s'" % build.paste_reason(Vector3i(24, 0, -32)))
+	build.paste_at(anchor)
+	await _wait(0.5)
+	var pasted_floor: SimStructure = find.call(&"floor", anchor)
+	var pasted_door: SimStructure = find.call(&"wall_door", anchor)
+	if World.sim.structures.size() != before_count + picked or pasted_floor == null or pasted_door == null \
+			or find.call(&"roof_slope", anchor + Vector3i(0, 4, 0)) == null:
+		errors.append("붙여넣기 뒤 구조물 %d → %d (기대 +%d, 거절 '%s')" % [before_count, World.sim.structures.size(), picked, _last_reject])
+	elif pasted_floor.color != 3 or pasted_door.color != 5:
+		errors.append("붙여넣은 조각의 색: 바닥 %d, 문틀 %d (기대 3, 5)" % [pasted_floor.color, pasted_door.color])
+	var cost := 0
+	for v: int in build.blueprint_cost().values():
+		cost += v
+	if World.my_count(&"iron_ingot") != before_ingots - cost:
+		errors.append("붙여넣기 비용: 주괴 %d → %d (기대 -%d)" % [before_ingots, World.my_count(&"iron_ingot"), cost])
+	build.mark_corner(Vector3i(36, 0, -32))
+	build.mark_corner(Vector3i(40, 0, -28))
+	var removed := build.remove_selection()
+	await _wait(0.3)
+	if removed != picked or World.sim.structures.size() != before_count or World.my_count(&"iron_ingot") != before_ingots:
+		errors.append("일괄 철거 %d개, 구조물 %d (기대 %d), 주괴 %d (기대 %d)" % [removed, World.sim.structures.size(), before_count,
+			World.my_count(&"iron_ingot"), before_ingots])
+	build.set_active(false)
+
+
 func _place_at(def_id: StringName, pos: Vector3) -> void:
 	build.select(def_id)
 	build.update_target(pos, Vector3.UP, true)

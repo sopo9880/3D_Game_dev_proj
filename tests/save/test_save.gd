@@ -173,3 +173,18 @@ func test_format_4_fixture_keeps_built_machines_and_starts_research_fresh() -> v
 	check(not w.structure_unlocked(db.structures[&"wind_turbine"]), "연구는 처음부터")
 	FactoryFixture.run(w, 20)
 	check(w.batteries[0].grid != null, "지어 둔 풍력과 축전지는 계속 돈다")
+
+
+## 형식 5(v0.5.3, 색이 없던 때)의 세이브: 전부 기본색으로 불러온다.
+func test_format_5_fixture_loads_with_default_colors() -> void:
+	var old: Variant = bytes_to_var(FileAccess.get_file_as_bytes("res://tests/fixtures/sim_format_5.bin"))
+	check(old is Dictionary and int((old as Dictionary).get("format", 0)) == 5, "형식 5 샘플")
+	var w := SimWorld.from_dict(db, SaveMigrations.migrate_sim(old))
+	check(w != null, "불러오기")
+	eq(w.structures.size(), 22, "구조물 22개")
+	for id: int in w.structures:
+		eq(w.structures[id].color, 0, "기본색")
+	eq(w.inv_count("ann", db.item_index(&"sunroot_seed")), 2, "소지품")
+	check(w.tech_done(0), "연구 기록")
+	FactoryFixture.run(w, 20)
+	eq(SimWorld.from_dict(db, w.to_dict()).state_hash(), w.state_hash(), "다시 저장해도 같다")

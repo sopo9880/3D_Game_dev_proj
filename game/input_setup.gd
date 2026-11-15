@@ -13,6 +13,7 @@ const KEYS: Dictionary[StringName, Array] = {
 	&"throw": [KEY_G], &"interact": [KEY_E],
 	&"dev_stress": [KEY_F9], &"dev_wave": [KEY_K], &"save_game": [KEY_F6], &"cycle_difficulty": [KEY_F7], &"save_and_exit": [KEY_F10],
 	&"build_toggle": [KEY_B], &"build_tab": [KEY_TAB], &"build_pick": [KEY_F], &"build_undo": [KEY_Z], &"dev_build_line": [KEY_N], &"dev_remove": [KEY_X],
+	&"build_color": [KEY_Q], &"build_paint": [KEY_T], &"build_area": [KEY_Y], &"build_copy": [KEY_U], &"build_paste": [KEY_P],
 }
 const MOUSE: Dictionary[StringName, int] = {
 	&"fire": MOUSE_BUTTON_LEFT, &"aim": MOUSE_BUTTON_RIGHT,

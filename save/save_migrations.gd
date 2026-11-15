@@ -16,6 +16,7 @@ static func migrate_sim(d: Dictionary) -> Dictionary:
 			2: out = _sim_2_to_3(out)
 			3: out = _sim_3_to_4(out)
 			4: out = _sim_4_to_5(out)
+			5: out = _sim_5_to_6(out)
 			_: return {}
 		format = int(out.get("format", -1))
 	return out
@@ -51,4 +52,12 @@ static func _sim_3_to_4(d: Dictionary) -> Dictionary:
 static func _sim_4_to_5(d: Dictionary) -> Dictionary:
 	d["techs"] = []
 	d["format"] = 5
+	return d
+
+
+## 5 → 6 (v0.5.4): 구조물에 칠한 색이 생겼다. 옛 세이브의 구조물은 전부 기본색이다.
+static func _sim_5_to_6(d: Dictionary) -> Dictionary:
+	for row: Dictionary in d.get("structures", []):
+		row["color"] = 0
+	d["format"] = 6
 	return d

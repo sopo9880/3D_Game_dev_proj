@@ -88,3 +88,35 @@ func test_port_dir_lookup_for_belt_snapping() -> void:
 	eq(w.port_dir_at(Vector3i(0, 0, 3), false), 2, "입력 포트 방향")
 	eq(w.port_dir_at(Vector3i(0, 0, -1), false), -1, "출력 자리에서 입력을 찾으면 없음")
 	eq(w.port_dir_at(Vector3i(5, 0, 5), true), -1, "아무것도 없는 칸")
+
+
+func test_door_and_window_walls_behave_like_walls() -> void:
+	check(w.place(&"wall_door", Vector3i(0, 0, 0), 0) != null, "문틀 벽")
+	eq(w.can_place(&"wall", Vector3i(0, 0, 0), 0), "occupied", "같은 모서리")
+	check(w.place(&"wall_window", Vector3i(0, 4, 0), 0) != null, "문틀 위에 창문 벽")
+	eq(w.can_place(&"floor", Vector3i(0, 4, 0), 0), "", "문틀 벽도 위층 바닥을 받친다")
+	eq(StructureView.shapes_for(db.structures[&"wall_door"], Vector3i.ZERO, 0).size(), 3, "문틀은 세 조각")
+	eq(StructureView.shapes_for(db.structures[&"wall_window"], Vector3i.ZERO, 1).size(), 5, "창문은 네 조각과 유리")
+
+
+func test_sloped_roof_sits_on_walls_and_joins_other_roofs() -> void:
+	eq(w.can_place(&"roof_slope", Vector3i(0, 4, 0), 0), "no_support", "허공의 지붕")
+	w.place(&"wall", Vector3i(0, 0, 0), 0)
+	eq(w.can_place(&"roof_slope", Vector3i(0, 4, 0), 0), "", "벽 위의 지붕")
+	check(w.place(&"roof_slope", Vector3i(0, 4, 0), 0) != null)
+	eq(w.can_place(&"roof_slope", Vector3i(4, 4, 0), 0), "", "지붕 옆에 이어 붙이기")
+	eq(w.can_place(&"roof_slope", Vector3i(12, 4, 0), 0), "no_support", "떨어진 곳")
+	check(w.place(&"roof_slope", Vector3i(0, 0, 8), 0) != null, "지면에도 놓인다")
+
+
+func test_paint_applies_to_building_pieces_and_round_trips() -> void:
+	var wall := w.place(&"wall", Vector3i(0, 0, 0), 0)
+	var machine := w.place(&"storage", Vector3i(8, 0, 8))
+	check(w.paint(wall.id, 3), "벽 칠하기")
+	check(not w.paint(wall.id, 3), "같은 색은 변화 없음")
+	check(not w.paint(wall.id, SimWorld.PAINT_COUNT), "없는 색")
+	check(not w.paint(machine.id, 2), "설비는 칠할 수 없다")
+	eq(StructureView.PAINTS.size(), SimWorld.PAINT_COUNT, "화면의 색 수")
+	var copy := SimWorld.from_dict(db, w.to_dict())
+	eq(copy.structures[wall.id].color, 3, "불러온 색")
+	eq(copy.state_hash(), w.state_hash(), "해시")

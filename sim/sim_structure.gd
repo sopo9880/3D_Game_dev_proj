@@ -11,6 +11,7 @@ var kind: int
 var cell: Vector3i
 var rot: int = 0
 var placed_by: String = ""
+var color: int = 0               ## 칠한 색(SimWorld.PAINT_COUNT 미만). 0 = 기본색
 
 # --- 토폴로지 캐시 (저장하지 않는다) ---
 var grid: SimPowerGrid = null

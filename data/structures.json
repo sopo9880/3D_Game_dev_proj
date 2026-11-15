@@ -3,6 +3,9 @@
   {"id": "wall",   "tab": "building", "kind": "wall", "footprint": [4, 4, 1], "cost": [["iron_ingot", 2]]},
   {"id": "stairs", "tab": "building", "kind": "stairs", "footprint": [4, 4, 4], "cost": [["iron_ingot", 4]]},
   {"id": "roof",   "tab": "building", "kind": "floor", "footprint": [4, 1, 4], "cost": [["iron_ingot", 2]]},
+  {"id": "wall_door",   "tab": "building", "kind": "wall", "footprint": [4, 4, 1], "cost": [["iron_ingot", 2]], "params": {"opening": "door"}},
+  {"id": "wall_window", "tab": "building", "kind": "wall", "footprint": [4, 4, 1], "cost": [["iron_ingot", 2]], "params": {"opening": "window"}},
+  {"id": "roof_slope",  "tab": "building", "kind": "stairs", "footprint": [4, 2, 4], "cost": [["iron_ingot", 3]], "params": {"roof": true}},
 
   {"id": "miner", "tab": "industry", "kind": "crafter", "footprint": [3, 3, 3], "cost": [["iron_ingot", 10]],
    "power_use": 10, "params": {"needs_node": true},
